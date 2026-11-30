@@ -1,8 +1,11 @@
 import csv
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
+import json
 import os
 import smtplib
+import urllib.error
+import urllib.request
 import fitz  # PyMuPDF
 from flask import Flask, jsonify, render_template, request, send_file
 import pandas as pd
@@ -69,6 +72,53 @@ def log_inquiry(name: str, email: str, message: str) -> None:
                 message.strip(),
             ]
         )
+
+
+def send_email_via_resend(
+    api_key: str,
+    sender_email_from_env: str,
+    recipient: str,
+    reply_to_email: str,
+    subject: str,
+    body: str,
+) -> None:
+    from_address = os.environ.get("RESEND_FROM", "").strip()
+    if not from_address:
+        from_address = (
+            sender_email_from_env
+            if sender_email_from_env.lower().endswith("@clearlinedigitalsolutions.com")
+            else "onboarding@resend.dev"
+        )
+
+    payload = {
+        "from": f"Clearline Digital Solutions <{from_address}>",
+        "to": [recipient],
+        "reply_to": reply_to_email,
+        "subject": subject,
+        "text": body,
+    }
+
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "ClearlinePortal/1.0",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            status_code = resp.getcode()
+            resp_body = resp.read().decode("utf-8", errors="replace")
+            if status_code not in (200, 201, 202):
+                raise RuntimeError(f"Resend HTTP {status_code}: {resp_body}")
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Resend HTTPError {exc.code}: {err_body}") from exc
 
 
 # --- Home & Contracts Routes ---
@@ -318,8 +368,9 @@ def handle_contact():
 
     log_inquiry(sender_name, sender_email, message_text)
 
-    recipient = os.environ.get("CONTACT_RECIPIENT", "fil@clearlinedigitalsolutions.com")
-    smtp_server = os.environ.get("SMTP_SERVER", "smtp.gmail.com")
+    recipient = os.environ.get("CONTACT_RECIPIENT", "fil@clearlinedigitalsolutions.com").strip()
+    resend_api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    smtp_server = os.environ.get("SMTP_SERVER", "smtp.gmail.com").strip()
     smtp_port = int(os.environ.get("SMTP_PORT", "587"))
     smtp_user = os.environ.get("SMTP_USER", "").strip()
     smtp_pass = os.environ.get("SMTP_PASSWORD", "").strip()
@@ -331,21 +382,41 @@ def handle_contact():
         f"Message:\n{message_text}"
     )
 
-    msg = MIMEText(body)
-    msg["Subject"] = subject
-    msg["From"] = smtp_user if smtp_user else recipient
-    msg["To"] = recipient
-    msg["Reply-To"] = sender_email
+    if resend_api_key:
+        try:
+            send_email_via_resend(
+                api_key=resend_api_key,
+                sender_email_from_env=smtp_user,
+                recipient=recipient,
+                reply_to_email=sender_email,
+                subject=subject,
+                body=body,
+            )
+            return jsonify({"status": "success", "message": "Inquiry sent! We will follow up shortly."}), 200
+        except Exception as exc:
+            print(f"Error sending contact email via Resend: {exc}")
+            return jsonify(
+                {
+                    "status": "success",
+                    "message": "Inquiry saved! We will follow up directly by email.",
+                }
+            ), 200
 
     if smtp_user and smtp_pass:
+        msg = MIMEText(body)
+        msg["Subject"] = subject
+        msg["From"] = smtp_user
+        msg["To"] = recipient
+        msg["Reply-To"] = sender_email
+
         try:
-            with smtplib.SMTP(smtp_server, smtp_port) as server:
+            with smtplib.SMTP(smtp_server, smtp_port, timeout=10) as server:
                 server.starttls()
                 server.login(smtp_user, smtp_pass)
                 server.send_message(msg)
             return jsonify({"status": "success", "message": "Inquiry sent! We will follow up shortly."}), 200
         except Exception as e:
-            print(f"Error sending contact email: {e}")
+            print(f"Error sending contact email via SMTP: {e}")
             return jsonify(
                 {
                     "status": "success",
