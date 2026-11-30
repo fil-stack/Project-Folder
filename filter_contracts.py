@@ -1,74 +1,36 @@
-from datetime import datetime
-import csv
 import pandas as pd
 
-input_file = "filtered_tech_contracts.csv"
-output_file = "refined_tech_contracts.csv"
-
-# Keywords tailored to Clearline Digital Solutions' IT & software focus
-keywords = [
-    "software",
-    "python",
-    "data",
-    "developer",
-    "it",
-    "information technology",
-    "application",
-    "system",
-    "api",
-    "cyber",
-    "cloud",
-    "database",
+EXCLUDED_KEYWORDS = [
+    "top secret", "secret clearance", "facility clearance", 
+    "sci", "sap", "cmmc", "idiq", "idg", "50m", "75m", 
+    "enterprise", "kessel run", "improve", "safety-integrated risk"
 ]
 
-# Today's date reference for active check
-current_date = datetime.now()
+def is_viable_lead(row):
+    # Combine all text across every column in the row so column names never cause a miss
+    text_to_check = " ".join(str(val) for val in row.values if pd.notna(val)).lower()
+    
+    for keyword in EXCLUDED_KEYWORDS:
+        if keyword in text_to_check:
+            return False, f"Contains restricted term: {keyword}"
+            
+    return True, "Viable Software Lead"
 
-filtered_rows = []
-header = []
+def process_contracts(input_csv="refined_tech_contracts.csv"):
+    df = pd.read_csv(input_csv)
+    results = []
+    
+    for _, row in df.iterrows():
+        viable, reason = is_viable_lead(row)
+        row_dict = row.to_dict()
+        row_dict['Viable_Fit'] = viable
+        row_dict['Filter_Reason'] = reason
+        results.append(row_dict)
+        
+    filtered_df = pd.DataFrame(results)
+    viable_df = filtered_df[filtered_df['Viable_Fit'] == True]
+    viable_df.to_excel("Viable_Software_Leads.xlsx", index=False)
+    print(f"Filtered down to {len(viable_df)} high-fit software leads (saved locally).")
 
-with open(input_file, mode="r", encoding="utf-8", errors="ignore") as infile:
-  reader = csv.reader(infile)
-  header = next(reader)
-  filtered_rows.append(header)
-
-  # Find the index of the Current Response Date column
-  try:
-    date_idx = header.index("Current Response Date")
-  except ValueError:
-    date_idx = 8  # fallback index
-
-  for row in reader:
-    row_text = " ".join(row).lower()
-
-    # Check keyword match
-    has_keyword = any(kw in row_text for kw in keywords)
-
-    if has_keyword:
-      # Check response date if available
-      date_str = row[date_idx] if len(row) > date_idx else ""
-      try:
-        cleaned_date = (
-            date_str.replace(" UTC", "")
-            .replace("EST", "")
-            .replace("EDT", "")
-            .strip()
-        )
-        response_date = pd.to_datetime(cleaned_date, errors="coerce")
-
-        # Keep only if response date is in the future (or missing/TBD)
-        if pd.isna(response_date) or response_date >= current_date:
-          filtered_rows.append(row)
-      except:
-        # If date parsing fails, keep it to be safe
-        filtered_rows.append(row)
-
-# Save the truly active, refined results
-with open(output_file, mode="w", encoding="utf-8", newline="") as outfile:
-  writer = csv.writer(outfile)
-  writer.writerows(filtered_rows)
-
-print(
-    f"Filtering complete! Found {len(filtered_rows) - 1} active, relevant"
-    f" contracts and saved them to {output_file}."
-)
+if __name__ == "__main__":
+    process_contracts()

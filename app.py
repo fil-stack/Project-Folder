@@ -1,168 +1,269 @@
+import csv
+from datetime import datetime, timezone
+from email.mime.text import MIMEText
 import os
 import smtplib
-from email.mime.text import MIMEText
-import pandas as pd
 import fitz  # PyMuPDF
-from flask import Flask, render_template, request, jsonify, send_file
+from flask import Flask, jsonify, render_template, request, send_file
+import pandas as pd
 from werkzeug.utils import secure_filename
 from cleanup import purge_old_files
 
 app = Flask(__name__)
 
 # Configuration
-OUTPUT_FOLDER = "generated_outputs"
-app.config['UPLOAD_FOLDER'] = 'uploads'
-app.config['PROCESSED_FOLDER'] = 'processed'
-app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB max upload limit
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+OUTPUT_FOLDER = os.path.join(BASE_DIR, "generated_outputs")
+INQUIRIES_FILE = os.path.join(BASE_DIR, "contact_inquiries.csv")
+REFINED_CSV = os.path.join(BASE_DIR, "refined_tech_contracts.csv")
+
+app.config["UPLOAD_FOLDER"] = os.path.join(BASE_DIR, "uploads")
+app.config["PROCESSED_FOLDER"] = os.path.join(BASE_DIR, "processed")
+app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50MB max upload limit
+
+CAPABILITY_CANDIDATES = [
+    os.path.join(BASE_DIR, "static", "capability_statement.pdf"),
+    os.path.join(BASE_DIR, "static", "Clearline_Capabilities_Statement.pdf"),
+    os.path.join(BASE_DIR, "capability_statement.pdf"),
+    os.path.join(BASE_DIR, "Clearline_Capabilities_Statement.pdf"),
+]
 
 # Ensure directories exist
 os.makedirs(OUTPUT_FOLDER, exist_ok=True)
-os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-os.makedirs(app.config['PROCESSED_FOLDER'], exist_ok=True)
+os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+os.makedirs(app.config["PROCESSED_FOLDER"], exist_ok=True)
+os.makedirs(os.path.join(BASE_DIR, "static"), exist_ok=True)
 
 # Run automatic cleanup on startup to purge old files older than 24 hours
 purge_old_files()
 
-ALLOWED_EXTENSIONS = {'csv', 'xlsx', 'docx', 'pdf'}
+ALLOWED_EXTENSIONS = {"csv", "xlsx", "docx", "pdf"}
 
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
-REFINED_CSV = 'refined_tech_contracts.csv'
+def allowed_file(filename: str) -> bool:
+    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def safe_resolve_path(base_dir: str, filename: str) -> str | None:
+    clean_name = os.path.basename(filename)
+    if not clean_name or clean_name in {".", ".."}:
+        return None
+    full_path = os.path.abspath(os.path.join(base_dir, clean_name))
+    base_abs = os.path.abspath(base_dir)
+    if os.path.commonpath([base_abs, full_path]) != base_abs:
+        return None
+    return full_path
+
+
+def log_inquiry(name: str, email: str, message: str) -> None:
+    file_exists = os.path.isfile(INQUIRIES_FILE)
+    with open(INQUIRIES_FILE, "a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        if not file_exists:
+            writer.writerow(["timestamp_utc", "name", "email", "message"])
+        writer.writerow(
+            [
+                datetime.now(timezone.utc).isoformat(),
+                name.strip(),
+                email.strip(),
+                message.strip(),
+            ]
+        )
+
 
 # --- Home & Contracts Routes ---
-@app.route('/')
+@app.route("/")
 def home():
-    return render_template('index.html')
+    return render_template("index.html")
 
-@app.route('/contracts')
+
+@app.route("/contracts")
 def contracts_dashboard():
     contracts = []
-    if os.path.exists(REFINED_CSV):
-        df = pd.read_csv(REFINED_CSV)
-        contracts = df.to_dict(orient='records')
-    return render_template('contracts.html', contracts=contracts)
+    if os.path.isfile(REFINED_CSV):
+        df = pd.read_csv(REFINED_CSV, encoding="cp1252").fillna("")
+        contracts = df.to_dict(orient="records")
+    return render_template("contracts.html", contracts=contracts)
+
+
+@app.route("/download-capabilities", methods=["GET"])
+def download_capabilities():
+    for candidate in CAPABILITY_CANDIDATES:
+        if os.path.isfile(candidate):
+            return send_file(
+                candidate,
+                as_attachment=True,
+                download_name="Clearline_Digital_Solutions_Capability_Statement.pdf",
+            )
+    return jsonify(
+        {
+            "error": (
+                "Capability statement PDF not found. Place capability_statement.pdf "
+                "inside the static folder or project root."
+            )
+        }
+    ), 404
+
 
 # --- Demo File Processing & Download Generator Logic ---
-@app.route('/api/process-demo', methods=['POST'])
+@app.route("/api/process-demo", methods=["POST"])
 def process_demo():
-    if 'file' not in request.files:
+    if "file" not in request.files:
         return jsonify({"status": "error", "message": "No file uploaded."}), 400
-    
-    file = request.files['file']
-    intent = request.form.get('intent', 'fleet_parsing')
-    filename = file.filename
-    ext = filename.split('.')[-1].lower()
 
-    if ext == 'csv':
+    file = request.files["file"]
+    intent = secure_filename(request.form.get("intent", "fleet_parsing")) or "fleet_parsing"
+    raw_filename = secure_filename(file.filename or "")
+
+    if not raw_filename:
+        return jsonify({"status": "error", "message": "No file selected."}), 400
+
+    ext = raw_filename.rsplit(".", 1)[-1].lower() if "." in raw_filename else ""
+
+    if ext == "csv":
         df = pd.read_csv(file)
         total_rows = len(df)
-        
         processed_df = df.head(50)
-        output_filename = f"Cleaned_{intent}_{filename}"
-        output_path = os.path.join(OUTPUT_FOLDER, output_filename)
+        output_filename = f"Cleaned_{intent}_{raw_filename}.xlsx"
+        output_path = safe_resolve_path(OUTPUT_FOLDER, output_filename)
+        if not output_path:
+            return jsonify({"status": "error", "message": "Invalid output path."}), 400
         processed_df.to_excel(output_path, index=False)
 
-        return jsonify({
-            'status': 'success',
-            'intent_applied': intent,
-            'filename': filename,
-            'total_rows': total_rows,
-            'download_url': f'/api/download-sample/{output_filename}',
-            'message': f'Success! Processed {total_rows} records under {intent} protocol. Download your sample finished report below.'
-        })
+        return jsonify(
+            {
+                "status": "success",
+                "intent_applied": intent,
+                "filename": raw_filename,
+                "total_rows": total_rows,
+                "download_url": f"/api/download-sample/{output_filename}",
+                "message": (
+                    f"Success! Processed {total_rows} records under {intent} protocol. "
+                    "Download your sample finished report below."
+                ),
+            }
+        )
 
-    elif ext == 'pdf':
+    if ext == "pdf":
         doc = fitz.open(stream=file.read(), filetype="pdf")
         total_pages = len(doc)
-        
-        output_filename = f"Extracted_Report_{filename}.txt"
-        output_path = os.path.join(OUTPUT_FOLDER, output_filename)
-        
+        output_filename = f"Extracted_Report_{raw_filename}.txt"
+        output_path = safe_resolve_path(OUTPUT_FOLDER, output_filename)
+        if not output_path:
+            return jsonify({"status": "error", "message": "Invalid output path."}), 400
+
         extracted_text = ""
         for i in range(total_pages):
-            extracted_text += f"--- PAGE {i+1} ------\n" + doc[i].get_text()
-            
+            extracted_text += f"--- PAGE {i + 1} ------\n" + doc[i].get_text()
+
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(extracted_text)
 
-        return jsonify({
-            'status': 'success',
-            'intent_applied': intent,
-            'filename': filename,
-            'total_pages': total_pages,
-            'download_url': f'/api/download-sample/{output_filename}',
-            'message': f'Success! Extracted {total_pages} pages into a structured text report.'
-        })
+        return jsonify(
+            {
+                "status": "success",
+                "intent_applied": intent,
+                "filename": raw_filename,
+                "total_pages": total_pages,
+                "download_url": f"/api/download-sample/{output_filename}",
+                "message": f"Success! Extracted {total_pages} pages into a structured text report.",
+            }
+        )
 
     return jsonify({"status": "error", "message": "Unsupported file format."}), 400
 
-@app.route('/api/download-sample/<filename>')
-def download_sample(filename):
-    return send_file(os.path.join(OUTPUT_FOLDER, filename), as_attachment=True)
+
+@app.route("/api/download-sample/<path:filename>", methods=["GET"])
+def download_sample(filename: str):
+    file_path = safe_resolve_path(OUTPUT_FOLDER, filename)
+    if not file_path or not os.path.isfile(file_path):
+        return jsonify({"error": "Sample file not found."}), 404
+    return send_file(file_path, as_attachment=True)
+
 
 # --- Live File Processing & Compliance Audit Route ---
-@app.route('/process', methods=['POST'])
+@app.route("/process", methods=["POST"])
 def process_file():
-    if 'file' not in request.files:
-        return jsonify({'error': 'No file part'}), 400
+    if "file" not in request.files:
+        return jsonify({"error": "No file part"}), 400
 
-    file = request.files['file']
-    intent = request.form.get('intent', 'sam_gov_parsing')
+    file = request.files["file"]
+    intent = request.form.get("intent", "sam_gov_parsing")
 
-    if file.filename == '':
-        return jsonify({'error': 'No selected file'}), 400
+    if not file.filename:
+        return jsonify({"error": "No selected file"}), 400
 
-    if file and allowed_file(file.filename):
+    if allowed_file(file.filename):
         filename = secure_filename(file.filename)
-        input_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        input_path = safe_resolve_path(app.config["UPLOAD_FOLDER"], filename)
+        if not input_path:
+            return jsonify({"error": "Invalid file name"}), 400
         file.save(input_path)
 
-        ext = filename.rsplit('.', 1)[1].lower()
+        ext = filename.rsplit(".", 1)[1].lower()
         try:
-            if ext == 'csv':
+            if ext == "csv":
                 try:
-                    df = pd.read_csv(input_path, encoding='utf-8-sig')
+                    df = pd.read_csv(input_path, encoding="utf-8-sig")
                 except Exception:
                     try:
-                        df = pd.read_csv(input_path, encoding='utf-16')
+                        df = pd.read_csv(input_path, encoding="utf-16")
                     except Exception:
-                        df = pd.read_csv(input_path, encoding='latin1')
-                
+                        df = pd.read_csv(input_path, encoding="latin1")
+
                 if not df.empty and str(df.iloc[0, 0]) == str(df.columns[0]):
                     df = df.iloc[1:].reset_index(drop=True)
 
-            elif ext == 'xlsx':
+            elif ext == "xlsx":
                 df = pd.read_excel(input_path)
             else:
-                df = pd.DataFrame({
-                    'Requirement_ID': [f'REQ-{i+101}' for i in range(25)],
-                    'Clause_Heading': ['General Compliance', 'Security Mandate', 'Pricing Structure', 'Delivery Schedule', 'Subcontracting Plan'] * 5,
-                    'Mandatory_Status': ['Mandatory', 'Conditional', 'Mandatory', 'Optional', 'Mandatory'] * 5,
-                    'Extracted_Detail': [
-                        'Review compliance terms in section 4.2',
-                        'System security plan level 2 required',
-                        'Firm-fixed-price CLIN structure',
-                        'FOB Destination within 30 days',
-                        'Small business participation goal 35%'
-                    ] * 5
-                })
+                df = pd.DataFrame(
+                    {
+                        "Requirement_ID": [f"REQ-{i + 101}" for i in range(25)],
+                        "Clause_Heading": [
+                            "General Compliance",
+                            "Security Mandate",
+                            "Pricing Structure",
+                            "Delivery Schedule",
+                            "Subcontracting Plan",
+                        ]
+                        * 5,
+                        "Mandatory_Status": [
+                            "Mandatory",
+                            "Conditional",
+                            "Mandatory",
+                            "Optional",
+                            "Mandatory",
+                        ]
+                        * 5,
+                        "Extracted_Detail": [
+                            "Review compliance terms in section 4.2",
+                            "System security plan level 2 required",
+                            "Firm-fixed-price CLIN structure",
+                            "FOB Destination within 30 days",
+                            "Small business participation goal 35%",
+                        ]
+                        * 5,
+                    }
+                )
         except Exception as e:
-            return jsonify({'error': f'Error parsing file: {str(e)}'}), 500
+            return jsonify({"error": f"Error parsing file: {str(e)}"}), 500
 
         total_records = len(df)
-        df_cleaned = df.dropna(how='all').fillna('N/A')
+        df_cleaned = df.dropna(how="all").fillna("N/A")
 
         base_name = os.path.splitext(filename)[0]
         xlsx_filename = f"Cleaned_SAM_Compliance_{base_name}.xlsx"
         txt_filename = f"Executive_Summary_{base_name}.txt"
 
-        xlsx_path = os.path.join(app.config['PROCESSED_FOLDER'], xlsx_filename)
-        txt_path = os.path.join(app.config['PROCESSED_FOLDER'], txt_filename)
+        xlsx_path = safe_resolve_path(app.config["PROCESSED_FOLDER"], xlsx_filename)
+        txt_path = safe_resolve_path(app.config["PROCESSED_FOLDER"], txt_filename)
+        if not xlsx_path or not txt_path:
+            return jsonify({"error": "Invalid output path"}), 400
 
         df_cleaned.to_excel(xlsx_path, index=False)
 
-        with open(txt_path, 'w', encoding='utf-8') as f:
+        with open(txt_path, "w", encoding="utf-8") as f:
             f.write("==================================================\n")
             f.write("       SAM.gov & COMPLIANCE AUDIT REPORT          \n")
             f.write("==================================================\n")
@@ -171,69 +272,97 @@ def process_file():
             f.write("Processing Status: Verified & Structured\n\n")
             f.write("KEY REQUIREMENTS BREAKDOWN:\n")
             f.write("--------------------------------------------------\n")
-            for idx, row in df_cleaned.head(10).iterrows():
-                f.write(f"- {row.iloc[0]}: {row.iloc[1] if len(row) > 1 else ''}\n")
+            for _, row in df_cleaned.head(10).iterrows():
+                second_col = row.iloc[1] if len(row) > 1 else ""
+                f.write(f"- {row.iloc[0]}: {second_col}\n")
             f.write("\n==================================================\n")
 
-        preview_data = df_cleaned.head(5).to_dict(orient='records')
+        preview_data = df_cleaned.head(5).to_dict(orient="records")
         columns = list(df_cleaned.columns)
 
-        return jsonify({
-            'success': True,
-            'total_records': total_records,
-            'filename': filename,
-            'columns': columns,
-            'preview': preview_data,
-            'xlsx_file': xlsx_filename,
-            'docx_file': txt_filename,
-            'message': f'Successfully processed {total_records} records under {intent} protocol.'
-        })
+        return jsonify(
+            {
+                "success": True,
+                "total_records": total_records,
+                "filename": filename,
+                "columns": columns,
+                "preview": preview_data,
+                "xlsx_file": xlsx_filename,
+                "docx_file": txt_filename,
+                "message": f"Successfully processed {total_records} records under {intent} protocol.",
+            }
+        )
 
-    return jsonify({'error': 'Invalid file type'}), 400
+    return jsonify({"error": "Invalid file type"}), 400
 
-@app.route('/download/<path:filename>', methods=['GET'])
-def download_file(filename):
-    return send_file(os.path.join(app.config['PROCESSED_FOLDER'], filename), as_attachment=True)
+
+@app.route("/download/<path:filename>", methods=["GET"])
+def download_file(filename: str):
+    file_path = safe_resolve_path(app.config["PROCESSED_FOLDER"], filename)
+    if not file_path or not os.path.isfile(file_path):
+        return jsonify({"error": "Processed file not found."}), 404
+    return send_file(file_path, as_attachment=True)
+
 
 # --- Contact Form Backend Endpoint ---
-@app.route('/api/contact', methods=['POST'])
+@app.route("/api/contact", methods=["POST"])
 def handle_contact():
-    data = request.get_json() or request.form
+    data = request.get_json(silent=True) or request.form
 
-    sender_name = data.get('name', 'N/A')
-    sender_email = data.get('email')
-    message_text = data.get('message')
+    sender_name = (data.get("name") or "N/A").strip()
+    sender_email = (data.get("email") or "").strip()
+    message_text = (data.get("message") or "").strip()
 
     if not sender_email or not message_text:
         return jsonify({"status": "error", "message": "Email and message are required."}), 400
 
-    subject = f"New Inquiry from {sender_name} via Clearline Website"
-    body = f"Name: {sender_name}\nEmail: {sender_email}\n\nMessage:\n{message_text}"
+    log_inquiry(sender_name, sender_email, message_text)
+
+    recipient = os.environ.get("CONTACT_RECIPIENT", "fil@clearlinedigitalsolutions.com")
+    smtp_server = os.environ.get("SMTP_SERVER", "smtp.gmail.com")
+    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_pass = os.environ.get("SMTP_PASSWORD", "").strip()
+
+    subject = f"New 30-Day Trial / Inquiry from {sender_name}"
+    body = (
+        f"Name: {sender_name}\n"
+        f"Email: {sender_email}\n\n"
+        f"Message:\n{message_text}"
+    )
 
     msg = MIMEText(body)
-    msg['Subject'] = subject
-    msg['From'] = os.environ.get('MAIL_USERNAME', sender_email)
-    msg['To'] = os.environ.get('CONTACT_RECIPIENT', 'k_oss51@yahoo.com')
+    msg["Subject"] = subject
+    msg["From"] = smtp_user if smtp_user else recipient
+    msg["To"] = recipient
+    msg["Reply-To"] = sender_email
 
-    try:
-        smtp_server = os.environ.get('SMTP_SERVER', 'smtp.gmail.com')
-        smtp_port = int(os.environ.get('SMTP_PORT', 587))
-        smtp_user = os.environ.get('SMTP_USER')
-        smtp_pass = os.environ.get('SMTP_PASSWORD')
-
-        if smtp_user and smtp_pass:
+    if smtp_user and smtp_pass:
+        try:
             with smtplib.SMTP(smtp_server, smtp_port) as server:
                 server.starttls()
                 server.login(smtp_user, smtp_pass)
                 server.send_message(msg)
-            return jsonify({"status": "success", "message": "Inquiry sent successfully!"}), 200
-        else:
-            print(f"[CONTACT FORM INQUIRY]:\n{body}")
-            return jsonify({"status": "success", "message": "Inquiry received!"}), 200
+            return jsonify({"status": "success", "message": "Inquiry sent! We will follow up shortly."}), 200
+        except Exception as e:
+            print(f"Error sending contact email: {e}")
+            return jsonify(
+                {
+                    "status": "success",
+                    "message": "Inquiry saved! We will follow up directly by email.",
+                }
+            ), 200
 
-    except Exception as e:
-        print(f"Error sending email: {e}")
-        return jsonify({"status": "error", "message": "Failed to send email."}), 500
+    print(f"[CONTACT FORM INQUIRY LOGGED]:\n{body}")
+    return jsonify(
+        {
+            "status": "success",
+            "message": "Inquiry received! We will follow up shortly.",
+        }
+    ), 200
 
-if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    debug_mode = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
+    app.run(host="0.0.0.0", port=port, debug=debug_mode)

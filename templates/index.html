@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clearline Digital Solutions LLC | SAM.gov & Document Compliance Portal</title>
+    <title>Clearline Digital Solutions LLC | Automated Data Systems &amp; Compliance Portal</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between">
@@ -15,10 +15,13 @@
                 <div class="bg-indigo-600 text-white font-bold h-10 w-10 rounded-lg flex items-center justify-center text-xl shadow-lg">C</div>
                 <div>
                     <span class="font-bold text-lg tracking-tight block">Clearline Digital Solutions LLC</span>
-                    <span class="text-xs text-indigo-400 font-medium">SAM.gov Active Contracting Partner | UEI: DEWLJ1MGJ495</span>
+                    <span class="text-xs text-indigo-400 font-medium">UEI: DEWLJ1MGJ495 &bull; CAGE: 24QQ4 &bull; Garden Grove, CA</span>
                 </div>
             </div>
-            <div class="flex items-center space-x-4">
+            <div class="flex items-center space-x-3">
+                <a href="#guarantee" class="hidden sm:inline-block bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-sm font-semibold px-4 py-2.5 rounded-xl transition-all">
+                    30-Day Guarantee
+                </a>
                 <a href="#portal" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-md">
                     Extraction Portal
                 </a>
@@ -26,41 +29,45 @@
         </div>
     </header>
 
-    <!-- Hero / Government Entity Profile Section -->
-    <section class="max-w-5xl mx-auto px-6 pt-16 pb-12 text-center">
-        <div class="inline-flex items-center space-x-2 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs px-4 py-1.5 rounded-full mb-6 font-medium">
+    <!-- Hero & Entity Profile Section -->
+    <section class="max-w-5xl mx-auto px-6 pt-16 pb-10 text-center">
+        <div class="inline-flex items-center space-x-2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs px-4 py-1.5 rounded-full mb-6 font-medium">
             <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>SAM.gov Active Contracting Partner &bull; UEI: DEWLJ1MGJ495</span>
+            <span>30-Day Money-Back Guarantee on Custom Automation &amp; Data Entry</span>
         </div>
-        
+
         <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white mb-4 leading-tight">
-            Custom Software Engineering & <span class="text-indigo-400">Automated Data Systems</span>
+            Custom Software Engineering &amp; <span class="text-indigo-400">Automated Data Systems</span>
         </h1>
         <p class="text-slate-400 text-base max-w-2xl mx-auto mb-8">
-            Eliminate repetitive daily employee data entry, streamline financial records, and automate form-filling pipelines for commercial enterprises and government agencies.
+            Eliminate repetitive daily employee data entry, streamline records, and automate form-filling pipelines for commercial teams and federal contracting primes&mdash;backed by a 30-day money-back guarantee if you are not satisfied.
         </p>
 
-        <!-- Government Entity Card & Capabilities Download -->
-            <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
-                <a href="{{ url_for('static', filename='Clearline_Capabilities_Statement.pdf') }}" download class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg flex items-center justify-center space-x-2">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-        <span>Download Capabilities Statement</span>
-    </a>
-                <a href="#portal" class="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 font-semibold px-6 py-3 rounded-xl transition-all">
-                    Access Extraction Portal
-                </a>
-            </div>
+        <!-- Action Buttons -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
+            <a href="{{ url_for('download_capabilities') }}" download class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg flex items-center justify-center space-x-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 012.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span>Download Capabilities Statement</span>
+            </a>
+            <a href="#contact" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg">
+                Start 30-Day Risk-Free Trial
+            </a>
+            <a href="#portal" class="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 font-semibold px-6 py-3 rounded-xl transition-all">
+                Access Extraction Portal
+            </a>
+        </div>
+
         <!-- Entity Profile Box -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-3xl mx-auto text-left shadow-xl">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-2">Government Entity Profile</h3>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-slate-300">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">Entity &amp; Contracting Profile</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-slate-300">
                 <div>
                     <span class="text-slate-500 block text-xs">Entity Name</span>
                     <strong class="text-white">Clearline Digital Solutions LLC</strong>
                 </div>
                 <div>
-                    <span class="text-slate-500 block text-xs">UEI & Status</span>
-                    <span class="text-emerald-400 font-semibold">DEWLJ1MGJ495 (Active)</span>
+                    <span class="text-slate-500 block text-xs">UEI &amp; CAGE</span>
+                    <span class="text-emerald-400 font-semibold">DEWLJ1MGJ495 &bull; 24QQ4</span>
                 </div>
                 <div>
                     <span class="text-slate-500 block text-xs">Primary NAICS</span>
@@ -68,14 +75,67 @@
                 </div>
             </div>
         </div>
+
+        <!-- Direct Contact Box -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-3xl mx-auto mt-6 text-left shadow-xl">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">Direct Contact</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-slate-300">
+                <div>
+                    <span class="text-slate-500 block text-xs">Principal</span>
+                    <strong class="text-white">Filiberto Prado</strong>
+                </div>
+                <div>
+                    <span class="text-slate-500 block text-xs">Email &amp; Website</span>
+                    <a href="mailto:fil@clearlinedigitalsolutions.com" class="text-indigo-400 hover:underline block">fil@clearlinedigitalsolutions.com</a>
+                    <span class="text-slate-400 text-xs">www.clearlinedigitalsolutions.com</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 block text-xs">Location</span>
+                    <span>Garden Grove, CA</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 30-Day Money-Back Guarantee Section -->
+    <section id="guarantee" class="max-w-5xl mx-auto px-6 py-8 scroll-mt-24">
+        <div class="bg-gradient-to-br from-emerald-950/60 via-slate-900 to-slate-900 border border-emerald-500/30 rounded-2xl p-8 shadow-xl">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-6 mb-6">
+                <div>
+                    <span class="inline-block bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full mb-2">
+                        30-Day Money-Back Guarantee
+                    </span>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-white">
+                        Try Custom Data Entry &amp; Automation Risk-Free for 30 Days
+                    </h2>
+                </div>
+                <a href="#contact" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-5 py-3 rounded-xl text-sm text-center transition-all">
+                    Request Trial or Sample Test
+                </a>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4">
+                    <strong class="text-white block mb-1">1. Sample Benchmark First</strong>
+                    <p class="text-slate-400">Share a non-sensitive sample file or schema so you can check structure, speed, and accuracy upfront.</p>
+                </div>
+                <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4">
+                    <strong class="text-white block mb-1">2. 30-Day Trial Window</strong>
+                    <p class="text-slate-400">Run our custom data cleanup, parsing, or automation workflow with your team for a full 30 days.</p>
+                </div>
+                <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4">
+                    <strong class="text-white block mb-1">3. Full Refund If Not Satisfied</strong>
+                    <p class="text-slate-400">If it does not meet your agreed workflow or accuracy expectations within 30 days, request a full refund.</p>
+                </div>
+            </div>
+        </div>
     </section>
 
     <!-- Main Extraction Portal Section -->
     <main id="portal" class="max-w-4xl mx-auto px-6 py-12 flex-grow w-full scroll-mt-24">
-        
+
         <div class="text-center mb-10">
-            <h2 class="text-3xl font-extrabold tracking-tight text-white mb-2">SAM.gov & Document Extraction Portal</h2>
-            <p class="text-slate-400 text-sm max-w-xl mx-auto">Upload complex government solicitations or data files. Our extraction engine parses requirements, structures compliance fields, and delivers audit-ready deliverables.</p>
+            <h2 class="text-3xl font-extrabold tracking-tight text-white mb-2">SAM.gov &amp; Document Extraction Portal</h2>
+            <p class="text-slate-400 text-sm max-w-xl mx-auto">Upload solicitation or structured data files to test requirement extraction, compliance field structuring, and deliverable formatting.</p>
         </div>
 
         <!-- Upload Form Card -->
@@ -84,8 +144,8 @@
                 <div>
                     <label class="block text-sm font-medium text-slate-300 mb-2">Select Extraction Protocol</label>
                     <select name="intent" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500">
-                        <option value="sam_gov_parsing">SAM.gov Solicitation & Compliance Requirement Extraction</option>
-                        <option value="b2b_document_parsing">B2B Document Ingestion & Tabular Structuring</option>
+                        <option value="sam_gov_parsing">SAM.gov Solicitation &amp; Compliance Requirement Extraction</option>
+                        <option value="b2b_document_parsing">B2B Document Ingestion &amp; Tabular Structuring</option>
                     </select>
                 </div>
 
@@ -110,10 +170,10 @@
             <div class="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-6">
                 <div class="flex items-center space-x-3 mb-2">
                     <div class="h-3 w-3 bg-emerald-500 rounded-full animate-pulse"></div>
-                    <h3 class="font-bold text-emerald-400 text-lg">Extraction Complete & Verified</h3>
+                    <h3 class="font-bold text-emerald-400 text-lg">Extraction Complete &amp; Verified</h3>
                 </div>
                 <p id="successMessage" class="text-sm text-slate-300 mb-4"></p>
-                
+
                 <!-- Teaser Table Preview (First 5 Rows) -->
                 <div class="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950 mb-6">
                     <table id="previewTable" class="w-full text-left text-xs text-slate-300">
@@ -122,43 +182,79 @@
                     </table>
                 </div>
 
-                <!-- Paywall / Bundle Unlock Box -->
-                <div class="bg-slate-900 border border-indigo-500/40 rounded-xl p-6 text-center space-y-4 shadow-xl">
-                    <div class="inline-block bg-indigo-500/10 text-indigo-400 font-semibold px-4 py-1 rounded-full text-xs border border-indigo-500/20">
-                        Secure B2B Data Bundle
+                <!-- Bundle / Trial Box -->
+                <div id="bundleBox" class="bg-slate-900 border border-indigo-500/40 rounded-xl p-6 text-center space-y-4 shadow-xl">
+                    <div class="inline-block bg-emerald-500/10 text-emerald-300 font-semibold px-4 py-1 rounded-full text-xs border border-emerald-500/20">
+                        Covered by 30-Day Money-Back Guarantee
                     </div>
-                    <h4 class="text-xl font-bold text-white">Unlock Complete Dataset & Executive Word Report</h4>
-                    <p class="text-slate-400 text-sm max-w-md mx-auto">Get full access to all extracted records, compliance matrices, and downloadable bundles (.xlsx + .docx).</p>
-                    
-                    <div class="pt-2">
-                        <button id="payUnlockBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-8 py-3.5 rounded-xl transition-all shadow-lg shadow-emerald-600/20 text-base">
-                            Unlock Full Bundle — $49 (Instant Access)
+                    <h4 class="text-xl font-bold text-white">Generate &amp; Download Processed Deliverables</h4>
+                    <p class="text-slate-400 text-sm max-w-md mx-auto">Access the generated Excel workbook and executive summary report from your run, or request a 30-day custom automation trial.</p>
+
+                    <div class="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                        <button id="payUnlockBtn" type="button" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3.5 rounded-xl transition-all shadow-lg shadow-emerald-600/20 text-sm">
+                            Show Deliverables (.xlsx + .txt)
                         </button>
+                        <a href="#contact" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-6 py-3.5 rounded-xl transition-all text-sm">
+                            Request 30-Day Custom Trial
+                        </a>
                     </div>
-                    <p class="text-xs text-slate-500">Includes both the Master Excel Workbook and Executive Word Compliance Report.</p>
                 </div>
 
-                <!-- Unlocked Downloads (Hidden until payment simulated) -->
+                <!-- Unlocked Downloads -->
                 <div id="downloadContainer" class="hidden mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <a id="downloadXlsx" href="#" class="flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-xl transition-all shadow-md">
                         <span>Download Master Excel (.xlsx)</span>
                     </a>
                     <a id="downloadDocx" href="#" class="flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-xl transition-all shadow-md">
-                        <span>Download Executive Report (.docx)</span>
+                        <span>Download Executive Report (.txt)</span>
                     </a>
                 </div>
             </div>
         </div>
 
+        <!-- Direct Contact / 30-Day Trial Request Section -->
+        <section id="contact" class="mt-14 scroll-mt-24">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+                <h2 class="text-2xl font-extrabold text-white mb-2">Start Your 30-Day Risk-Free Automation or Teaming Inquiry</h2>
+                <p class="text-slate-400 text-sm mb-6">
+                    Contact <strong>Filiberto Prado</strong> (<a href="mailto:fil@clearlinedigitalsolutions.com" class="text-indigo-400 hover:underline">fil@clearlinedigitalsolutions.com</a>) for custom data entry cleanup, form-filling automation, or NAICS 541511 subcontracting support.
+                </p>
+
+                <form id="contactForm" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1.5">Your Name / Company</label>
+                            <input type="text" name="name" required placeholder="Jane Doe — Acme Operations" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1.5">Work Email</label>
+                            <input type="email" name="email" required placeholder="jane@company.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1.5">Workflow, Data Entry Task, or Solicitation Details</label>
+                        <textarea name="message" rows="4" required placeholder="Describe the data entry, spreadsheet/PDF parsing, or automation workflow you want to test under our 30-day money-back guarantee..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500"></textarea>
+                    </div>
+
+                    <button type="submit" id="contactSubmitBtn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3.5 rounded-xl transition-all shadow-lg shadow-emerald-600/20">
+                        Send Inquiry &amp; 30-Day Trial Request
+                    </button>
+                    <p id="contactStatus" class="text-sm text-center hidden pt-1"></p>
+                </form>
+            </div>
+        </section>
+
     </main>
 
     <!-- Footer -->
     <footer class="border-t border-slate-800 py-8 text-center text-xs text-slate-500 space-y-2">
-        <p>Clearline Digital Solutions LLC &bull; UEI: DEWLJ1MGJ495 &bull; Strict Local Data Security & Compliance Architecture</p>
+        <p>Clearline Digital Solutions LLC &bull; Filiberto Prado &bull; fil@clearlinedigitalsolutions.com &bull; Garden Grove, CA</p>
+        <p>UEI: DEWLJ1MGJ495 &bull; CAGE: 24QQ4 &bull; 30-Day Money-Back Guarantee on Custom Automation</p>
         <p>&copy; 2026 Clearline Digital Solutions LLC. All rights reserved.</p>
     </footer>
 
-    <!-- Frontend Script for Handling Upload & Paywall Interaction -->
+    <!-- Frontend Script -->
     <script>
         const form = document.getElementById('uploadForm');
         const resultsSection = document.getElementById('resultsSection');
@@ -166,10 +262,15 @@
         const successMessage = document.getElementById('successMessage');
         const tableHeader = document.getElementById('tableHeader');
         const tableBody = document.getElementById('tableBody');
+        const bundleBox = document.getElementById('bundleBox');
         const payUnlockBtn = document.getElementById('payUnlockBtn');
         const downloadContainer = document.getElementById('downloadContainer');
         const downloadXlsx = document.getElementById('downloadXlsx');
         const downloadDocx = document.getElementById('downloadDocx');
+
+        const contactForm = document.getElementById('contactForm');
+        const contactSubmitBtn = document.getElementById('contactSubmitBtn');
+        const contactStatus = document.getElementById('contactStatus');
 
         let currentXlsx = '';
         let currentDocx = '';
@@ -188,24 +289,23 @@
                 });
                 const data = await response.json();
 
-                if (response.ok) {
-                    successMessage.textContent = `${data.message} Showing live preview of first 5 extracted records (Full dataset locked behind bundle purchase).`;
-                    
-                    // Render Table Headers
+                if (response.ok && data.success) {
+                    successMessage.textContent = `${data.message} Showing live preview of first 5 extracted records.`;
+
                     tableHeader.innerHTML = `<tr>${data.columns.map(col => `<th class="px-4 py-3 font-semibold">${col}</th>`).join('')}</tr>`;
-                    
-                    // Render Table Body Preview
                     tableBody.innerHTML = data.preview.map(row => {
                         return `<tr class="hover:bg-slate-900/50">${data.columns.map(col => `<td class="px-4 py-3 truncate max-w-xs">${row[col] ?? ''}</td>`).join('')}</tr>`;
                     }).join('');
 
                     currentXlsx = data.xlsx_file;
                     currentDocx = data.docx_file;
+                    downloadContainer.classList.add('hidden');
+                    bundleBox.classList.remove('hidden');
 
                     resultsSection.classList.remove('hidden');
                     resultsSection.scrollIntoView({ behavior: 'smooth' });
                 } else {
-                    alert('Error: ' + data.error);
+                    alert('Error: ' + (data.error || 'Could not process file.'));
                 }
             } catch (err) {
                 alert('An error occurred during file processing.');
@@ -215,15 +315,51 @@
             }
         });
 
-        // Simulate secure payment gateway unlock
         payUnlockBtn.addEventListener('click', () => {
-            payUnlockBtn.textContent = 'Processing Secure Payment...';
-            setTimeout(() => {
-                payUnlockBtn.parentElement.parentElement.classList.add('hidden'); // hide paywall box
-                downloadContainer.classList.remove('hidden'); // reveal downloads
-                downloadXlsx.href = `/download/${currentXlsx}`;
-                downloadDocx.href = `/download/${currentDocx}`;
-            }, 1000);
+            if (!currentXlsx || !currentDocx) return;
+            downloadXlsx.href = `/download/${encodeURIComponent(currentXlsx)}`;
+            downloadDocx.href = `/download/${encodeURIComponent(currentDocx)}`;
+            downloadContainer.classList.remove('hidden');
+            bundleBox.classList.add('hidden');
+        });
+
+        contactForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            contactSubmitBtn.disabled = true;
+            contactSubmitBtn.textContent = 'Sending Request...';
+            contactStatus.classList.add('hidden');
+
+            const payload = {
+                name: contactForm.name.value,
+                email: contactForm.email.value,
+                message: contactForm.message.value
+            };
+
+            try {
+                const response = await fetch('/api/contact', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+
+                contactStatus.classList.remove('hidden');
+                if (response.ok && result.status === 'success') {
+                    contactStatus.className = 'text-sm text-center pt-1 text-emerald-400';
+                    contactStatus.textContent = result.message || 'Inquiry received! We will follow up shortly.';
+                    contactForm.reset();
+                } else {
+                    contactStatus.className = 'text-sm text-center pt-1 text-rose-400';
+                    contactStatus.textContent = result.message || 'Could not submit inquiry. Please try again.';
+                }
+            } catch (err) {
+                contactStatus.classList.remove('hidden');
+                contactStatus.className = 'text-sm text-center pt-1 text-rose-400';
+                contactStatus.textContent = 'Network error while submitting your request.';
+            } finally {
+                contactSubmitBtn.disabled = false;
+                contactSubmitBtn.textContent = 'Send Inquiry & 30-Day Trial Request';
+            }
         });
     </script>
 </body>

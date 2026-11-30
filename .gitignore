@@ -1,5 +1,9 @@
-*.xlsx
-*.csv
-*.log
-Generated_Proposals/
-__pycache__/
+﻿__pycache__/
+*.pyc
+.env
+contact_inquiries.csv
+uploads/
+processed/
+generated_outputs/
+backups/
+sample_sam_test.csv
