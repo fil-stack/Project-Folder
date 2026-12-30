@@ -4,6 +4,7 @@ from email.mime.text import MIMEText
 import json
 import os
 import smtplib
+import threading
 import urllib.error
 import urllib.request
 import fitz  # PyMuPDF
@@ -121,6 +122,68 @@ def send_email_via_resend(
         raise RuntimeError(f"Resend HTTPError {exc.code}: {err_body}") from exc
 
 
+def deliver_email(subject: str, body: str, reply_to_email: str | None = None) -> tuple[bool, str]:
+    recipient = os.environ.get("CONTACT_RECIPIENT", "fil@clearlinedigitalsolutions.com").strip()
+    reply_to = (reply_to_email or recipient).strip()
+    resend_api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    smtp_server = os.environ.get("SMTP_SERVER", "smtp.gmail.com").strip()
+    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_pass = os.environ.get("SMTP_PASSWORD", "").strip()
+
+    if resend_api_key:
+        try:
+            send_email_via_resend(
+                api_key=resend_api_key,
+                sender_email_from_env=smtp_user,
+                recipient=recipient,
+                reply_to_email=reply_to,
+                subject=subject,
+                body=body,
+            )
+            return True, "resend"
+        except Exception as exc:
+            print(f"Error sending email via Resend: {exc}")
+
+    if smtp_user and smtp_pass:
+        msg = MIMEText(body)
+        msg["Subject"] = subject
+        msg["From"] = smtp_user
+        msg["To"] = recipient
+        msg["Reply-To"] = reply_to
+
+        try:
+            with smtplib.SMTP(smtp_server, smtp_port, timeout=10) as server:
+                server.starttls()
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+            return True, "smtp"
+        except Exception as exc:
+            print(f"Error sending email via SMTP: {exc}")
+
+    return False, "none"
+
+
+def notify_owner_async(event_tag: str, subject: str, body: str, reply_to_email: str | None = None) -> None:
+    print(f"[{event_tag}] {subject} | {body.replace(chr(10), ' | ')}")
+
+    def _worker() -> None:
+        sent, channel = deliver_email(subject=subject, body=body, reply_to_email=reply_to_email)
+        if sent:
+            print(f"[{event_tag}] Email alert sent via {channel}.")
+        else:
+            print(f"[{event_tag}] WARNING: No email provider succeeded (check RESEND_API_KEY / SMTP env vars).")
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def get_client_ip() -> str:
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.remote_addr or "unknown"
+
+
 # --- Home & Contracts Routes ---
 @app.route("/")
 def home():
@@ -180,6 +243,19 @@ def process_demo():
             return jsonify({"status": "error", "message": "Invalid output path."}), 400
         processed_df.to_excel(output_path, index=False)
 
+        notify_owner_async(
+            event_tag="DEMO_USED",
+            subject=f"Demo Used (CSV): {raw_filename}",
+            body=(
+                f"Time (UTC): {datetime.now(timezone.utc).isoformat()}\n"
+                f"IP: {get_client_ip()}\n"
+                f"Intent: {intent}\n"
+                f"File: {raw_filename}\n"
+                f"Rows: {total_rows}\n"
+                f"Output: {output_filename}"
+            ),
+        )
+
         return jsonify(
             {
                 "status": "success",
@@ -208,6 +284,19 @@ def process_demo():
 
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(extracted_text)
+
+        notify_owner_async(
+            event_tag="DEMO_USED",
+            subject=f"Demo Used (PDF): {raw_filename}",
+            body=(
+                f"Time (UTC): {datetime.now(timezone.utc).isoformat()}\n"
+                f"IP: {get_client_ip()}\n"
+                f"Intent: {intent}\n"
+                f"File: {raw_filename}\n"
+                f"Pages: {total_pages}\n"
+                f"Output: {output_filename}"
+            ),
+        )
 
         return jsonify(
             {
@@ -276,24 +365,21 @@ def process_file():
                             "Pricing Structure",
                             "Delivery Schedule",
                             "Subcontracting Plan",
-                        ]
-                        * 5,
+                        ] * 5,
                         "Mandatory_Status": [
                             "Mandatory",
                             "Conditional",
                             "Mandatory",
                             "Optional",
                             "Mandatory",
-                        ]
-                        * 5,
+                        ] * 5,
                         "Extracted_Detail": [
                             "Review compliance terms in section 4.2",
                             "System security plan level 2 required",
                             "Firm-fixed-price CLIN structure",
                             "FOB Destination within 30 days",
                             "Small business participation goal 35%",
-                        ]
-                        * 5,
+                        ] * 5,
                     }
                 )
         except Exception as e:
@@ -329,6 +415,19 @@ def process_file():
 
         preview_data = df_cleaned.head(5).to_dict(orient="records")
         columns = list(df_cleaned.columns)
+
+        notify_owner_async(
+            event_tag="PROCESS_USED",
+            subject=f"File Processed: {filename}",
+            body=(
+                f"Time (UTC): {datetime.now(timezone.utc).isoformat()}\n"
+                f"IP: {get_client_ip()}\n"
+                f"Intent: {intent}\n"
+                f"File: {filename}\n"
+                f"Records: {total_records}\n"
+                f"Outputs: {xlsx_filename}, {txt_filename}"
+            ),
+        )
 
         return jsonify(
             {
@@ -368,67 +467,26 @@ def handle_contact():
 
     log_inquiry(sender_name, sender_email, message_text)
 
-    recipient = os.environ.get("CONTACT_RECIPIENT", "fil@clearlinedigitalsolutions.com").strip()
-    resend_api_key = os.environ.get("RESEND_API_KEY", "").strip()
-    smtp_server = os.environ.get("SMTP_SERVER", "smtp.gmail.com").strip()
-    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
-    smtp_user = os.environ.get("SMTP_USER", "").strip()
-    smtp_pass = os.environ.get("SMTP_PASSWORD", "").strip()
-
     subject = f"New 30-Day Trial / Inquiry from {sender_name}"
     body = (
+        f"Time (UTC): {datetime.now(timezone.utc).isoformat()}\n"
+        f"IP: {get_client_ip()}\n"
         f"Name: {sender_name}\n"
         f"Email: {sender_email}\n\n"
         f"Message:\n{message_text}"
     )
 
-    if resend_api_key:
-        try:
-            send_email_via_resend(
-                api_key=resend_api_key,
-                sender_email_from_env=smtp_user,
-                recipient=recipient,
-                reply_to_email=sender_email,
-                subject=subject,
-                body=body,
-            )
-            return jsonify({"status": "success", "message": "Inquiry sent! We will follow up shortly."}), 200
-        except Exception as exc:
-            print(f"Error sending contact email via Resend: {exc}")
-            return jsonify(
-                {
-                    "status": "success",
-                    "message": "Inquiry saved! We will follow up directly by email.",
-                }
-            ), 200
+    print(f"[CONTACT_INQUIRY] {subject} | from {sender_email}")
+    sent, channel = deliver_email(subject=subject, body=body, reply_to_email=sender_email)
 
-    if smtp_user and smtp_pass:
-        msg = MIMEText(body)
-        msg["Subject"] = subject
-        msg["From"] = smtp_user
-        msg["To"] = recipient
-        msg["Reply-To"] = sender_email
+    if sent:
+        return jsonify({"status": "success", "message": "Inquiry sent! We will follow up shortly."}), 200
 
-        try:
-            with smtplib.SMTP(smtp_server, smtp_port, timeout=10) as server:
-                server.starttls()
-                server.login(smtp_user, smtp_pass)
-                server.send_message(msg)
-            return jsonify({"status": "success", "message": "Inquiry sent! We will follow up shortly."}), 200
-        except Exception as e:
-            print(f"Error sending contact email via SMTP: {e}")
-            return jsonify(
-                {
-                    "status": "success",
-                    "message": "Inquiry saved! We will follow up directly by email.",
-                }
-            ), 200
-
-    print(f"[CONTACT FORM INQUIRY LOGGED]:\n{body}")
     return jsonify(
         {
             "status": "success",
-            "message": "Inquiry received! We will follow up shortly.",
+            "message": "Inquiry saved! We will follow up directly by email.",
+            "delivery_warning": "Email notification failed on server; check Render logs and CSV.",
         }
     ), 200
 
