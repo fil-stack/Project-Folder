@@ -170,7 +170,7 @@ def notify_owner_async(event_tag: str, subject: str, body: str, reply_to_email: 
     def _worker() -> None:
         sent, channel = deliver_email(subject=subject, body=body, reply_to_email=reply_to_email)
         if sent:
-            print(f"[{event_tag}] Email alert sent via {channel}.")
+            print(f"[{event_tag}] Email notification sent via {channel}.")
         else:
             print(f"[{event_tag}] WARNING: No email provider succeeded (check RESEND_API_KEY / SMTP env vars).")
 
