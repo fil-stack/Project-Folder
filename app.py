@@ -71,6 +71,48 @@ def image_to_jpeg_bytes(image_path: str) -> bytes:
         return buf.getvalue()
 
 
+def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
+    b64_img = base64.b64encode(jpeg_bytes).decode("utf-8")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {
+                        "text": (
+                            "Extract receipt data as a JSON array of objects with keys: "
+                            "Vendor, Date, Item_Description, Category, Subtotal, Tax, Total. "
+                            "Return ONLY valid JSON."
+                        )
+                    },
+                    {
+                        "inline_data": {
+                            "mime_type": "image/jpeg",
+                            "data": b64_img,
+                        }
+                    },
+                ]
+            }
+        ],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        res_data = json.loads(resp.read().decode("utf-8"))
+    content = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    if content.startswith("```"):
+        content = content.strip("`").replace("json", "", 1).strip()
+    rows = json.loads(content)
+    return rows if isinstance(rows, list) else [rows]
+
+
 def safe_resolve_path(base_dir: str, filename: str) -> str | None:
     clean_name = os.path.basename(filename)
     if not clean_name or clean_name in {".", ".."}:
@@ -185,7 +227,7 @@ def send_email_via_resend(
     }
 
     req = urllib.request.Request(
-        "https://api.resend.com/emails",
+        "[https://api.resend.com/emails](https://api.resend.com/emails)",
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
@@ -473,16 +515,16 @@ def process_file():
 
             elif ext in IMAGE_EXTENSIONS:
                 jpeg_bytes = image_to_jpeg_bytes(input_path)
-                api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+                api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 
                 if not api_key:
                     is_preview = True
                     df = pd.DataFrame(
                         [
                             {
-                                "Vendor": "Pending Vision API Key",
+                                "Vendor": "Pending Gemini API Key",
                                 "Date": "N/A",
-                                "Item_Description": "Image decoded successfully; set OPENAI_API_KEY on Render to extract receipt line items.",
+                                "Item_Description": "Image decoded successfully; set GEMINI_API_KEY on Render to extract receipt line items.",
                                 "Category": "Receipt",
                                 "Subtotal": "N/A",
                                 "Tax": "N/A",
@@ -491,45 +533,8 @@ def process_file():
                         ]
                     )
                 else:
-                    b64_img = base64.b64encode(jpeg_bytes).decode("utf-8")
-                    payload = {
-                        "model": "gpt-4o-mini",
-                        "messages": [
-                            {
-                                "role": "user",
-                                "content": [
-                                    {
-                                        "type": "text",
-                                        "text": (
-                                            "Extract receipt data as a JSON array of objects with keys: "
-                                            "Vendor, Date, Item_Description, Category, Subtotal, Tax, Total. "
-                                            "Return ONLY valid JSON."
-                                        ),
-                                    },
-                                    {
-                                        "type": "image_url",
-                                        "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"},
-                                    },
-                                ],
-                            }
-                        ],
-                    }
-                    req = urllib.request.Request(
-                        "https://api.openai.com/v1/chat/completions",
-                        data=json.dumps(payload).encode("utf-8"),
-                        headers={
-                            "Authorization": f"Bearer {api_key}",
-                            "Content-Type": "application/json",
-                        },
-                        method="POST",
-                    )
-                    with urllib.request.urlopen(req, timeout=30) as resp:
-                        res_data = json.loads(resp.read().decode("utf-8"))
-                    content = res_data["choices"][0]["message"]["content"].strip()
-                    if content.startswith("```"):
-                        content = content.strip("`").replace("json", "", 1).strip()
-                    rows = json.loads(content)
-                    df = pd.DataFrame(rows if isinstance(rows, list) else [rows])
+                    rows = extract_receipt_with_gemini(jpeg_bytes, api_key)
+                    df = pd.DataFrame(rows)
 
             else:
                 # DOCX or other allowed fallback: clearly mark as non-production preview
