@@ -73,7 +73,7 @@ def image_to_jpeg_bytes(image_path: str) -> bytes:
 
 def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
     b64_img = base64.b64encode(jpeg_bytes).decode("utf-8")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
     payload = {
         "contents": [
             {
