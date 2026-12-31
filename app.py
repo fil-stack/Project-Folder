@@ -340,6 +340,9 @@ def process_file():
         file.save(input_path)
 
         ext = filename.rsplit(".", 1)[1].lower()
+        is_preview = False
+        extracted_pdf_pages = []
+
         try:
             if ext == "csv":
                 try:
@@ -355,31 +358,54 @@ def process_file():
 
             elif ext == "xlsx":
                 df = pd.read_excel(input_path)
+
+            elif ext == "pdf":
+                doc = fitz.open(input_path)
+                pdf_rows = []
+                for page_idx in range(len(doc)):
+                    page_text = doc[page_idx].get_text("text").strip()
+                    extracted_pdf_pages.append((page_idx + 1, page_text))
+                    snippet = " ".join(page_text.split())[:240] or "(No selectable text detected)"
+                    pdf_rows.append(
+                        {
+                            "Page": page_idx + 1,
+                            "Characters": len(page_text),
+                            "Extracted_Text_Preview": snippet,
+                        }
+                    )
+                doc.close()
+                df = pd.DataFrame(
+                    pdf_rows
+                    or [
+                        {
+                            "Page": 1,
+                            "Characters": 0,
+                            "Extracted_Text_Preview": "(Empty PDF)",
+                        }
+                    ]
+                )
+
             else:
+                # DOCX or other allowed fallback: clearly mark as non-production preview
+                is_preview = True
                 df = pd.DataFrame(
                     {
-                        "Requirement_ID": [f"REQ-{i + 101}" for i in range(25)],
+                        "Requirement_ID": [f"PREVIEW-{i + 101}" for i in range(5)],
                         "Clause_Heading": [
                             "General Compliance",
                             "Security Mandate",
                             "Pricing Structure",
                             "Delivery Schedule",
                             "Subcontracting Plan",
-                        ] * 5,
-                        "Mandatory_Status": [
-                            "Mandatory",
-                            "Conditional",
-                            "Mandatory",
-                            "Optional",
-                            "Mandatory",
-                        ] * 5,
+                        ],
+                        "Preview_Status": ["Sample Fallback"] * 5,
                         "Extracted_Detail": [
-                            "Review compliance terms in section 4.2",
-                            "System security plan level 2 required",
-                            "Firm-fixed-price CLIN structure",
-                            "FOB Destination within 30 days",
-                            "Small business participation goal 35%",
-                        ] * 5,
+                            "Non-tabular fallback preview; supply CSV, XLSX, or PDF for live parsing.",
+                            "Confirm security scope during benchmark review.",
+                            "Confirm CLIN/rate structure prior to pilot.",
+                            "Confirm delivery milestones in SOW.",
+                            "Confirm teaming/subcontracting requirements.",
+                        ],
                     }
                 )
         except Exception as e:
@@ -399,18 +425,23 @@ def process_file():
 
         df_cleaned.to_excel(xlsx_path, index=False)
 
+        status_label = "Sample Preview (Fallback)" if is_preview else "Extracted & Structured"
         with open(txt_path, "w", encoding="utf-8") as f:
             f.write("==================================================\n")
             f.write("       SAM.gov & COMPLIANCE AUDIT REPORT          \n")
             f.write("==================================================\n")
             f.write(f"Source File: {filename}\n")
             f.write(f"Total Records Extracted: {total_records}\n")
-            f.write("Processing Status: Verified & Structured\n\n")
-            f.write("KEY REQUIREMENTS BREAKDOWN:\n")
-            f.write("--------------------------------------------------\n")
-            for _, row in df_cleaned.head(10).iterrows():
-                second_col = row.iloc[1] if len(row) > 1 else ""
-                f.write(f"- {row.iloc[0]}: {second_col}\n")
+            f.write(f"Processing Status: {status_label}\n\n")
+            if extracted_pdf_pages:
+                for page_num, page_text in extracted_pdf_pages:
+                    f.write(f"--- PAGE {page_num} ---\n{page_text}\n\n")
+            else:
+                f.write("KEY REQUIREMENTS BREAKDOWN:\n")
+                f.write("--------------------------------------------------\n")
+                for _, row in df_cleaned.head(10).iterrows():
+                    second_col = row.iloc[1] if len(row) > 1 else ""
+                    f.write(f"- {row.iloc[0]}: {second_col}\n")
             f.write("\n==================================================\n")
 
         preview_data = df_cleaned.head(5).to_dict(orient="records")
@@ -425,6 +456,7 @@ def process_file():
                 f"Intent: {intent}\n"
                 f"File: {filename}\n"
                 f"Records: {total_records}\n"
+                f"PreviewFallback: {is_preview}\n"
                 f"Outputs: {xlsx_filename}, {txt_filename}"
             ),
         )
@@ -432,13 +464,19 @@ def process_file():
         return jsonify(
             {
                 "success": True,
+                "is_preview": is_preview,
                 "total_records": total_records,
                 "filename": filename,
                 "columns": columns,
                 "preview": preview_data,
                 "xlsx_file": xlsx_filename,
+                "report_file": txt_filename,
                 "docx_file": txt_filename,
-                "message": f"Successfully processed {total_records} records under {intent} protocol.",
+                "message": (
+                    f"Preview generated ({total_records} sample rows) for {filename} under {intent}."
+                    if is_preview
+                    else f"Extracted {total_records} records from {filename} under {intent}."
+                ),
             }
         )
 
