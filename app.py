@@ -1,6 +1,8 @@
+import base64
 import csv
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
+import io
 import json
 import os
 import smtplib
@@ -13,8 +15,16 @@ from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 import pandas as pd
+from PIL import Image
 from werkzeug.utils import secure_filename
 from cleanup import purge_old_files
+
+try:
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+except Exception:
+    pass
 
 app = Flask(__name__)
 
@@ -44,11 +54,21 @@ os.makedirs(os.path.join(BASE_DIR, "static"), exist_ok=True)
 # Run automatic cleanup on startup to purge old files older than 24 hours
 purge_old_files()
 
-ALLOWED_EXTENSIONS = {"csv", "xlsx", "docx", "pdf"}
+IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "heic", "heif", "webp"}
+ALLOWED_EXTENSIONS = {"csv", "xlsx", "docx", "pdf"} | IMAGE_EXTENSIONS
 
 
 def allowed_file(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def image_to_jpeg_bytes(image_path: str) -> bytes:
+    with Image.open(image_path) as img:
+        rgb = img.convert("RGB")
+        rgb.thumbnail((1600, 1600))
+        buf = io.BytesIO()
+        rgb.save(buf, format="JPEG", quality=85)
+        return buf.getvalue()
 
 
 def safe_resolve_path(base_dir: str, filename: str) -> str | None:
@@ -450,6 +470,66 @@ def process_file():
                         }
                     ]
                 )
+
+            elif ext in IMAGE_EXTENSIONS:
+                jpeg_bytes = image_to_jpeg_bytes(input_path)
+                api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+
+                if not api_key:
+                    is_preview = True
+                    df = pd.DataFrame(
+                        [
+                            {
+                                "Vendor": "Pending Vision API Key",
+                                "Date": "N/A",
+                                "Item_Description": "Image decoded successfully; set OPENAI_API_KEY on Render to extract receipt line items.",
+                                "Category": "Receipt",
+                                "Subtotal": "N/A",
+                                "Tax": "N/A",
+                                "Total": "N/A",
+                            }
+                        ]
+                    )
+                else:
+                    b64_img = base64.b64encode(jpeg_bytes).decode("utf-8")
+                    payload = {
+                        "model": "gpt-4o-mini",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": (
+                                            "Extract receipt data as a JSON array of objects with keys: "
+                                            "Vendor, Date, Item_Description, Category, Subtotal, Tax, Total. "
+                                            "Return ONLY valid JSON."
+                                        ),
+                                    },
+                                    {
+                                        "type": "image_url",
+                                        "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"},
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                    req = urllib.request.Request(
+                        "https://api.openai.com/v1/chat/completions",
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={
+                            "Authorization": f"Bearer {api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=30) as resp:
+                        res_data = json.loads(resp.read().decode("utf-8"))
+                    content = res_data["choices"][0]["message"]["content"].strip()
+                    if content.startswith("```"):
+                        content = content.strip("`").replace("json", "", 1).strip()
+                    rows = json.loads(content)
+                    df = pd.DataFrame(rows if isinstance(rows, list) else [rows])
 
             else:
                 # DOCX or other allowed fallback: clearly mark as non-production preview
