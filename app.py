@@ -9,6 +9,9 @@ import urllib.error
 import urllib.request
 import fitz  # PyMuPDF
 from flask import Flask, jsonify, render_template, request, send_file
+from openpyxl import load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 import pandas as pd
 from werkzeug.utils import secure_filename
 from cleanup import purge_old_files
@@ -57,6 +60,68 @@ def safe_resolve_path(base_dir: str, filename: str) -> str | None:
     if os.path.commonpath([base_abs, full_path]) != base_abs:
         return None
     return full_path
+
+
+def format_xlsx_for_readability(xlsx_path: str) -> None:
+    wb = load_workbook(xlsx_path)
+    ws = wb.active
+
+    header_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True, size=11)
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+
+    if ws.max_row >= 1 and ws.max_column >= 1:
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = ws.dimensions
+
+    for col_idx in range(1, ws.max_column + 1):
+        col_letter = get_column_letter(col_idx)
+        max_len = 0
+
+        for row_idx in range(1, ws.max_row + 1):
+            cell = ws.cell(row=row_idx, column=col_idx)
+            val = "" if cell.value is None else str(cell.value)
+
+            longest_line = max((len(line) for line in val.splitlines()), default=0)
+            if row_idx > 1:
+                max_len = max(max_len, min(longest_line, 55))
+            else:
+                max_len = max(max_len, len(val))
+
+            if row_idx == 1:
+                cell.fill = header_fill
+                cell.font = header_font
+                cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            else:
+                if row_idx % 2 == 1:
+                    cell.fill = zebra_fill
+                cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
+
+        ws.column_dimensions[col_letter].width = max(14, min(max_len + 4, 60))
+
+    if ws.max_row >= 1:
+        ws.row_dimensions[1].height = 26
+
+    for row_idx in range(2, ws.max_row + 1):
+        line_counts = []
+        for col_idx in range(1, ws.max_column + 1):
+            cell_val = ws.cell(row=row_idx, column=col_idx).value
+            val = "" if cell_val is None else str(cell_val)
+            col_width = ws.column_dimensions[get_column_letter(col_idx)].width or 18
+            usable = max(10, col_width - 3)
+            lines = 0
+            for paragraph in val.splitlines() or [""]:
+                lines += max(1, (len(paragraph) + usable - 1) // usable)
+            line_counts.append(lines)
+        ws.row_dimensions[row_idx].height = max(22, max(line_counts) * 15 + 6)
+
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_LETTER
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+
+    wb.save(xlsx_path)
 
 
 def log_inquiry(name: str, email: str, message: str) -> None:
@@ -242,6 +307,7 @@ def process_demo():
         if not output_path:
             return jsonify({"status": "error", "message": "Invalid output path."}), 400
         processed_df.to_excel(output_path, index=False)
+        format_xlsx_for_readability(output_path)
 
         notify_owner_async(
             event_tag="DEMO_USED",
@@ -424,6 +490,7 @@ def process_file():
             return jsonify({"error": "Invalid output path"}), 400
 
         df_cleaned.to_excel(xlsx_path, index=False)
+        format_xlsx_for_readability(xlsx_path)
 
         status_label = "Sample Preview (Fallback)" if is_preview else "Extracted & Structured"
         with open(txt_path, "w", encoding="utf-8") as f:
