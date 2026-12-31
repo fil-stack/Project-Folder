@@ -481,8 +481,13 @@ def process_file():
         df_cleaned = df.dropna(how="all").fillna("N/A")
 
         base_name = os.path.splitext(filename)[0]
-        xlsx_filename = f"Cleaned_SAM_Compliance_{base_name}.xlsx"
-        txt_filename = f"Executive_Summary_{base_name}.txt"
+        clean_base = base_name
+        for prefix in ("Cleaned_SAM_Compliance_", "Executive_Summary_"):
+            while clean_base.startswith(prefix):
+                clean_base = clean_base.removeprefix(prefix)
+
+        xlsx_filename = f"Cleaned_SAM_Compliance_{clean_base}.xlsx"
+        txt_filename = f"Executive_Summary_{clean_base}.txt"
 
         xlsx_path = safe_resolve_path(app.config["PROCESSED_FOLDER"], xlsx_filename)
         txt_path = safe_resolve_path(app.config["PROCESSED_FOLDER"], txt_filename)
