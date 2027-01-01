@@ -39,14 +39,14 @@
     <section class="max-w-7xl mx-auto px-6 pt-16 pb-10 text-center">
         <div class="inline-flex items-center space-x-2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs px-4 py-1.5 rounded-full mb-6 font-medium">
             <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>Paid Pilots Backed by a 30-Day Money-Back Guarantee</span>
+            <span>100% 30-Day Money-Back Guarantee on Paid Pilots</span>
         </div>
 
         <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white mb-4 leading-tight">
-            Custom Software Engineering &amp; <span class="text-indigo-400">Automated Data Systems</span>
+            Turn Messy Invoices, Receipts &amp; <span class="text-indigo-400">Backlogs</span> Into Clean Excel Sheets
         </h1>
         <p class="text-slate-400 text-base max-w-2xl mx-auto mb-8">
-            Turn messy PDFs, invoices, work orders, and solicitations into structured spreadsheets and form-ready pipelines&mdash;so operations teams can benchmark automation before adding W-2 headcount.
+            Automated document parsing and structured exports for operations teams&mdash;benchmark your workflow before hiring extra W-2 headcount.
         </p>
 
         <!-- Action Buttons -->
@@ -321,29 +321,31 @@ Sign-off: R. Alvarez</pre>
     <main id="portal" class="max-w-7xl mx-auto px-6 py-12 flex-grow w-full scroll-mt-24">
 
         <div class="text-center mb-10">
-            <h2 class="text-3xl font-extrabold tracking-tight text-white mb-2">SAM.gov &amp; Document Extraction Portal</h2>
-            <p class="text-slate-400 text-sm max-w-xl mx-auto">Upload CSV, XLSX, or PDF files to inspect column/text parsing and download a working output.</p>
+            <h2 class="text-3xl font-extrabold tracking-tight text-white mb-2">Document &amp; Spreadsheet Extraction Portal</h2>
+            <p class="text-slate-400 text-sm max-w-xl mx-auto">Upload CSV, XLSX, PDF, DOCX, or receipt photos to inspect column/text parsing and download a working output.</p>
         </div>
 
         <!-- Upload Form Card -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
             <form id="uploadForm" class="space-y-6">
                 <div>
-                    <label class="block text-sm font-medium text-slate-300 mb-2">Select Extraction Protocol</label>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Choose Document Type</label>
                     <select name="intent" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500">
-                        <option value="sam_gov_parsing">SAM.gov Solicitation &amp; Compliance Requirement Extraction</option>
+                        <option value="receipt_extraction" selected>Vendor Invoices &amp; Multi-Store Receipts &rarr; Excel</option>
+                        <option value="work_orders">Field Work Orders &amp; Dispatch Logs &rarr; Ops Tracker</option>
                         <option value="b2b_document_parsing">B2B Document Ingestion &amp; Tabular Structuring</option>
+                        <option value="sam_gov_parsing">RFP, Contract &amp; Compliance Requirement Extraction (SAM.gov)</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-slate-300 mb-2">Business Email</label>
-                    <input type="email" name="email" required placeholder="name@company.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500">
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Business Email (optional for instant preview)</label>
+                    <input type="email" name="email" placeholder="name@company.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500">
                 </div>
 
                 <div>
                     <label class="block text-sm font-medium text-slate-300 mb-2">Upload Source Document (CSV, XLSX, PDF, DOCX, or Receipt Photo)</label>
-<input type="file" name="file" required accept=".csv,.xlsx,.pdf,.docx,.jpg,.jpeg,.png,.heic,.heif,.webp" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200">
+                    <input type="file" name="file" required accept=".csv,.xlsx,.pdf,.docx,.jpg,.jpeg,.png,.heic,.heif,.webp" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-200">
                 </div>
 
                 <button type="submit" id="submitBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3.5 rounded-xl transition-all shadow-lg shadow-indigo-600/20">
@@ -435,7 +437,7 @@ Sign-off: R. Alvarez</pre>
     <footer class="border-t border-slate-800 py-8 text-center text-xs text-slate-500 space-y-2">
         <p>Clearline Digital Solutions LLC &bull; Filiberto Prado &bull; fil@clearlinedigitalsolutions.com &bull; Garden Grove, CA</p>
         <p>UEI: DEWLJ1MGJ495 &bull; CAGE: 24QQ4 &bull; NAICS 541511, 541512, 518210</p>
-        <p>&copy; 2026 Clearline Digital Solutions LLC. All rights reserved.</p>
+        <p>&copy; 2027 Clearline Digital Solutions LLC. All rights reserved.</p>
     </footer>
 
     <!-- Frontend Script -->

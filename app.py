@@ -71,7 +71,35 @@ def image_to_jpeg_bytes(image_path: str) -> bytes:
         return buf.getvalue()
 
 
-def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
+def _prompt_for_intent(intent: str) -> str:
+    normalized = (intent or "").strip().lower()
+    if normalized in {"work_orders", "ops_tracker", "field_work_orders"}:
+        return (
+            "Extract field work order / dispatch data as a JSON array of objects with keys: "
+            "Vendor, Date, Item_Description, Category, Subtotal, Tax_Rate, Tax, Total. "
+            "Rules: Put labor/parts pre-tax cost in Subtotal, tax rate in Tax_Rate (e.g. '7.75%' or '0.0%'), "
+            "tax in Tax, and line total in Total. Do NOT add summary rows. Return ONLY valid JSON."
+        )
+    if normalized in {"compliance_matrix", "sam_gov_parsing", "rfp_compliance"}:
+        return (
+            "Extract solicitation/compliance requirements as a JSON array of objects with keys: "
+            "Section, Requirement, CDRL_or_Ref, Owner, Due_Date, Status. "
+            "Return ONLY valid JSON."
+        )
+    return (
+        "Extract receipt or invoice line items as a JSON array of objects with keys: "
+        "Vendor, Date, Item_Description, Category, Subtotal, Tax_Rate, Tax, Total. "
+        "Rules: "
+        "1) Put each item's pre-tax price in Subtotal. "
+        "2) Put the receipt's sales tax rate in Tax_Rate (e.g. '8.9%' or '0.0%' if tax-exempt). "
+        "3) Put the tax dollar amount for that item in Tax (0.00 if tax-exempt). "
+        "4) Put that item's final price (Subtotal + Tax) in Total — do NOT repeat the receipt grand total on every item row. "
+        "5) Do NOT include 'Receipt Total' or summary rows; Python computes per-store subtotals. "
+        "Return ONLY valid JSON."
+    )
+
+
+def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str, intent: str = "receipt_extraction") -> list[dict]:
     b64_img = base64.b64encode(jpeg_bytes).decode("utf-8")
     model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
@@ -79,19 +107,7 @@ def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
         "contents": [
             {
                 "parts": [
-                    {
-                        "text": (
-                            "Extract receipt data as a JSON array of objects with keys: "
-                            "Vendor, Date, Item_Description, Category, Subtotal, Tax_Rate, Tax, Total. "
-                            "Rules: "
-                            "1) Put each item's pre-tax price in Subtotal. "
-                            "2) Put the receipt's sales tax rate in Tax_Rate (e.g. '8.9%' or '0.0%' if tax-exempt). "
-                            "3) Put the tax dollar amount for that item in Tax (0.00 if tax-exempt). "
-                            "4) Put that item's final price (Subtotal + Tax) in Total — do NOT repeat the receipt grand total on every item row. "
-                            "5) Add one final row with Item_Description set to 'Receipt Total' showing the total Subtotal, total Tax, and grand Total. "
-                            "Return ONLY valid JSON."
-                        )
-                    },
+                    {"text": _prompt_for_intent(intent)},
                     {
                         "inline_data": {
                             "mime_type": "image/jpeg",
@@ -135,13 +151,97 @@ def safe_resolve_path(base_dir: str, filename: str) -> str | None:
     return full_path
 
 
-def format_xlsx_for_readability(xlsx_path: str) -> None:
+def _parse_money(value) -> float | None:
+    if isinstance(value, (int, float)):
+        return float(value)
+    if value is None:
+        return None
+    cleaned = str(value).replace("$", "").replace(",", "").strip()
+    if not cleaned or cleaned.upper() in {"N/A", "NONE", "NAN"}:
+        return None
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+def build_grouped_receipt_dataframe(df_in: pd.DataFrame) -> tuple[pd.DataFrame, set[int]]:
+    """Remove any LLM-inserted summary rows, group by receipt/store, and append subtotal rows."""
+    required_cols = {"Vendor", "Item_Description", "Subtotal", "Tax", "Total"}
+    if not required_cols.issubset(set(df_in.columns)):
+        return df_in.copy(), set()
+
+    df_items = df_in[
+        ~df_in["Item_Description"].astype(str).str.strip().str.lower().isin(
+            {"receipt total", "store total", "grand total", "total"}
+        )
+    ].copy()
+    if df_items.empty:
+        return df_in.copy(), set()
+
+    has_date = "Date" in df_items.columns
+
+    def _group_key(row) -> tuple[str, str]:
+        vendor = str(row.get("Vendor") or "Unknown").strip()
+        date_val = str(row.get("Date") or "").strip() if has_date else ""
+        if date_val.lower() in {"", "n/a", "none", "nan", "various"}:
+            return (vendor, "")
+        return (vendor, date_val)
+
+    output_rows: list[dict] = []
+    subtotal_indices: set[int] = set()
+    ordered_keys: list[tuple[str, str]] = []
+    grouped_rows: dict[tuple[str, str], list[dict]] = {}
+
+    for _, row in df_items.iterrows():
+        key = _group_key(row)
+        if key not in grouped_rows:
+            ordered_keys.append(key)
+            grouped_rows[key] = []
+        grouped_rows[key].append(row.to_dict())
+
+    for key in ordered_keys:
+        items = grouped_rows[key]
+        output_rows.extend(items)
+
+        sub_sum = sum(v for v in (_parse_money(r.get("Subtotal")) for r in items) if v is not None)
+        tax_sum = sum(v for v in (_parse_money(r.get("Tax")) for r in items) if v is not None)
+        tot_vals = [_parse_money(r.get("Total")) for r in items]
+        tot_sum = sum(v for v in tot_vals if v is not None) if any(v is not None for v in tot_vals) else (sub_sum + tax_sum)
+
+        tax_rates = {
+            str(r.get("Tax_Rate") or "").strip()
+            for r in items
+            if str(r.get("Tax_Rate") or "").strip() not in {"", "N/A", "None", "nan"}
+        }
+        tax_rate_label = next(iter(tax_rates)) if len(tax_rates) == 1 else ("Mixed" if tax_rates else "N/A")
+
+        subtotal_row = {col: "" for col in df_in.columns}
+        subtotal_row["Vendor"] = key[0]
+        if has_date:
+            subtotal_row["Date"] = key[1] or "N/A"
+        subtotal_row["Item_Description"] = "Receipt Total"
+        if "Tax_Rate" in subtotal_row:
+            subtotal_row["Tax_Rate"] = tax_rate_label
+        subtotal_row["Subtotal"] = round(sub_sum, 2)
+        subtotal_row["Tax"] = round(tax_sum, 2)
+        subtotal_row["Total"] = round(tot_sum, 2)
+
+        output_rows.append(subtotal_row)
+        subtotal_indices.add(len(output_rows) - 1)
+
+    return pd.DataFrame(output_rows), subtotal_indices
+
+
+def format_xlsx_for_readability(xlsx_path: str, subtotal_row_indices: set[int] | None = None) -> None:
     wb = load_workbook(xlsx_path)
     ws = wb.active
+    subtotal_row_indices = subtotal_row_indices or set()
 
     header_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True, size=11)
     zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    subtotal_fill = PatternFill(start_color="EAECEF", end_color="EAECEF", fill_type="solid")
 
     if ws.max_row >= 1 and ws.max_column >= 1:
         ws.freeze_panes = "A2"
@@ -166,7 +266,11 @@ def format_xlsx_for_readability(xlsx_path: str) -> None:
                 cell.font = header_font
                 cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             else:
-                if row_idx % 2 == 1:
+                is_subtotal = (row_idx - 2) in subtotal_row_indices
+                if is_subtotal:
+                    cell.fill = subtotal_fill
+                    cell.font = Font(bold=True)
+                elif row_idx % 2 == 1:
                     cell.fill = zebra_fill
                 cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
 
@@ -546,7 +650,7 @@ def process_file():
         return jsonify({"error": "No file part"}), 400
 
     file = request.files["file"]
-    intent = request.form.get("intent", "sam_gov_parsing")
+    intent = request.form.get("intent", "receipt_extraction")
 
     if not file.filename:
         return jsonify({"error": "No selected file"}), 400
@@ -624,11 +728,10 @@ def process_file():
                         ]
                     )
                 else:
-                    rows = extract_receipt_with_gemini(jpeg_bytes, api_key)
+                    rows = extract_receipt_with_gemini(jpeg_bytes, api_key, intent=intent)
                     df = pd.DataFrame(rows)
 
             else:
-                # DOCX or other allowed fallback: clearly mark as non-production preview
                 is_preview = True
                 df = pd.DataFrame(
                     {
@@ -655,7 +758,8 @@ def process_file():
 
         total_records = len(df)
         df_cleaned = df.dropna(how="all").fillna("N/A")
-        df_formatted = format_currency_dataframe(df_cleaned)
+        df_grouped, subtotal_indices = build_grouped_receipt_dataframe(df_cleaned)
+        df_formatted = format_currency_dataframe(df_grouped)
 
         base_name = os.path.splitext(filename)[0]
         clean_base = base_name
@@ -672,13 +776,13 @@ def process_file():
             return jsonify({"error": "Invalid output path"}), 400
 
         df_formatted.to_excel(xlsx_path, index=False)
-        format_xlsx_for_readability(xlsx_path)
+        format_xlsx_for_readability(xlsx_path, subtotal_row_indices=subtotal_indices)
         add_store_breaks_and_grand_total(xlsx_path)
 
         status_label = "Sample Preview (Fallback)" if is_preview else "Extracted & Structured"
         with open(txt_path, "w", encoding="utf-8") as f:
             f.write("==================================================\n")
-            f.write("       SAM.gov & COMPLIANCE AUDIT REPORT          \n")
+            f.write("       DOCUMENT & COMPLIANCE AUDIT REPORT         \n")
             f.write("==================================================\n")
             f.write(f"Source File: {filename}\n")
             f.write(f"Total Records Extracted: {total_records}\n")
