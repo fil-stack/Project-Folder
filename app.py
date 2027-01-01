@@ -81,14 +81,17 @@ def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
                 "parts": [
                     {
                         "text": (
-                                    "Extract receipt data as a JSON array of objects with keys: "
-                                    "Vendor, Date, Item_Description, Category, Subtotal, Tax. "
-                                    "Rules: "
-                                    "1) Put each item's price in Subtotal. "
-                                    "2) Use 0.00 for Tax if the receipt or items are tax-exempt. "
-                                    "3) Do NOT add a receipt grand total row. "
-                                    "Return ONLY valid JSON."
-                                )
+                            "Extract receipt data as a JSON array of objects with keys: "
+                            "Vendor, Date, Item_Description, Category, Subtotal, Tax_Rate, Tax, Total. "
+                            "Rules: "
+                            "1) Put each item's pre-tax price in Subtotal. "
+                            "2) Put the receipt's sales tax rate in Tax_Rate (e.g. '8.9%' or '0.0%' if tax-exempt). "
+                            "3) Put the tax dollar amount for that item in Tax (0.00 if tax-exempt). "
+                            "4) Put that item's final price (Subtotal + Tax) in Total — do NOT repeat the receipt grand total on every item row. "
+                            "5) Add one final row with Item_Description set to 'Receipt Total' showing the total Subtotal, total Tax, and grand Total. "
+                            "Return ONLY valid JSON."
+                        )
+                                
                         
                     },
                     {
@@ -481,7 +484,7 @@ def format_currency_dataframe(df_in: pd.DataFrame) -> pd.DataFrame:
         cleaned_vals = []
         for val in df_out[col]:
             if val is None or str(val).strip() in {"", "N/A", "None", "nan"}:
-                cleaned_vals.append("" if col == "Total" else "N/A")
+                cleaned_vals.append("N/A")
                 continue
             num_str = str(val).replace("$", "").replace(",", "").strip()
             try:
