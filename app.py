@@ -91,8 +91,6 @@ def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
                             "5) Add one final row with Item_Description set to 'Receipt Total' showing the total Subtotal, total Tax, and grand Total. "
                             "Return ONLY valid JSON."
                         )
-                                
-                        
                     },
                     {
                         "inline_data": {
@@ -210,6 +208,53 @@ def format_xlsx_for_readability(xlsx_path: str) -> None:
     wb.save(xlsx_path)
 
 
+def add_store_breaks_and_grand_total(xlsx_path: str) -> None:
+    wb = load_workbook(xlsx_path)
+    ws = wb.active
+
+    headers = {str(ws.cell(1, c).value).strip(): c for c in range(1, ws.max_column + 1)}
+    desc_col = headers.get("Item_Description")
+    sub_col = headers.get("Subtotal")
+    tax_col = headers.get("Tax")
+    tot_col = headers.get("Total")
+    if not all([desc_col, sub_col, tax_col, tot_col]):
+        return
+
+    subtotal_rows = []
+    r = 2
+    while r <= ws.max_row:
+        label = str(ws.cell(r, desc_col).value or "").strip()
+        if label == "Receipt Total":
+            subtotal_rows.append(r)
+            fill = PatternFill("solid", fgColor="EAECEF")
+            for c in range(1, ws.max_column + 1):
+                cell = ws.cell(r, c)
+                cell.font = Font(bold=True)
+                cell.fill = fill
+            if r < ws.max_row:
+                ws.insert_rows(r + 1)
+                r += 1
+        r += 1
+
+    if subtotal_rows:
+        gt_row = ws.max_row + 1
+        ws.cell(gt_row, 1, "ALL RECEIPTS").font = Font(bold=True)
+        ws.cell(gt_row, desc_col, "Grand Total").font = Font(bold=True)
+
+        for col_idx in (sub_col, tax_col, tot_col):
+            col_letter = ws.cell(1, col_idx).column_letter
+            refs = ",".join(f"{col_letter}{row_num}" for row_num in subtotal_rows)
+            c = ws.cell(gt_row, col_idx, f"=SUM({refs})")
+            c.font = Font(bold=True)
+            c.number_format = "$#,##0.00"
+
+        gt_fill = PatternFill("solid", fgColor="D9E1F2")
+        for col_idx in range(1, ws.max_column + 1):
+            ws.cell(gt_row, col_idx).fill = gt_fill
+
+    wb.save(xlsx_path)
+
+
 def log_inquiry(name: str, email: str, message: str) -> None:
     file_exists = os.path.isfile(INQUIRIES_FILE)
     with open(INQUIRIES_FILE, "a", newline="", encoding="utf-8") as f:
@@ -251,7 +296,7 @@ def send_email_via_resend(
     }
 
     req = urllib.request.Request(
-        "https://api.resend.com/emails",
+        "[https://api.resend.com/emails](https://api.resend.com/emails)",
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
@@ -493,6 +538,8 @@ def format_currency_dataframe(df_in: pd.DataFrame) -> pd.DataFrame:
                 cleaned_vals.append(val)
         df_out[col] = cleaned_vals
     return df_out
+
+
 @app.route("/process", methods=["POST"])
 def process_file():
     if "file" not in request.files:
@@ -626,6 +673,7 @@ def process_file():
 
         df_formatted.to_excel(xlsx_path, index=False)
         format_xlsx_for_readability(xlsx_path)
+        add_store_breaks_and_grand_total(xlsx_path)
 
         status_label = "Sample Preview (Fallback)" if is_preview else "Extracted & Structured"
         with open(txt_path, "w", encoding="utf-8") as f:
