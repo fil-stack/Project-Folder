@@ -73,7 +73,8 @@ def image_to_jpeg_bytes(image_path: str) -> bytes:
 
 def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
     b64_img = base64.b64encode(jpeg_bytes).decode("utf-8")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     payload = {
         "contents": [
             {
@@ -104,8 +105,12 @@ def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        res_data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            res_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Gemini HTTPError {exc.code} ({model}): {err_body}") from exc
     content = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
     if content.startswith("```"):
         content = content.strip("`").replace("json", "", 1).strip()
