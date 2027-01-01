@@ -81,10 +81,17 @@ def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
                 "parts": [
                     {
                         "text": (
-                            "Extract receipt data as a JSON array of objects with keys: "
-                            "Vendor, Date, Item_Description, Category, Subtotal, Tax, Total. "
-                            "Return ONLY valid JSON."
-                        )
+                                    "Extract receipt data as a JSON array of objects with keys: "
+                                    "Vendor, Date, Item_Description, Category, Subtotal, Tax, Total. "
+                                    "Rules: "
+                                    "1) Put each item's price in Subtotal. "
+                                    "2) Use 0.00 for Tax if the receipt or items are tax-exempt. "
+                                    "3) Do NOT repeat the receipt grand total on every item row; "
+                                    "set Total to null on item rows and put the receipt grand total "
+                                    "ONLY on a final summary row (with Item_Description set to 'Receipt Total'). "
+                                    "Return ONLY valid JSON."
+                                )
+                        
                     },
                     {
                         "inline_data": {
@@ -476,7 +483,7 @@ def format_currency_dataframe(df_in: pd.DataFrame) -> pd.DataFrame:
         cleaned_vals = []
         for val in df_out[col]:
             if val is None or str(val).strip() in {"", "N/A", "None", "nan"}:
-                cleaned_vals.append("N/A")
+                cleaned_vals.append("" if col == "Total" else "N/A")
                 continue
             num_str = str(val).replace("$", "").replace(",", "").strip()
             try:
