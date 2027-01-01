@@ -187,6 +187,17 @@ def format_xlsx_for_readability(xlsx_path: str) -> None:
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
+    headers = [ws.cell(row=1, column=c).value for c in range(1, ws.max_column + 1)]
+    currency_cols = {
+        idx + 1
+        for idx, h in enumerate(headers)
+        if str(h).strip() in {"Subtotal", "Tax", "Total"}
+    }
+    for row_idx in range(2, ws.max_row + 1):
+        for col_idx in currency_cols:
+            cell = ws.cell(row=row_idx, column=col_idx)
+            if isinstance(cell.value, (int, float)):
+                cell.number_format = "$#,##0.00"
 
     wb.save(xlsx_path)
 
@@ -454,6 +465,26 @@ def download_sample(filename: str):
 
 
 # --- Live File Processing & Compliance Audit Route ---
+CURRENCY_COLUMNS = {"Subtotal", "Tax", "Total"}
+
+
+def format_currency_dataframe(df_in: pd.DataFrame) -> pd.DataFrame:
+    df_out = df_in.copy()
+    for col in CURRENCY_COLUMNS:
+        if col not in df_out.columns:
+            continue
+        cleaned_vals = []
+        for val in df_out[col]:
+            if val is None or str(val).strip() in {"", "N/A", "None", "nan"}:
+                cleaned_vals.append("N/A")
+                continue
+            num_str = str(val).replace("$", "").replace(",", "").strip()
+            try:
+                cleaned_vals.append(round(float(num_str), 2))
+            except ValueError:
+                cleaned_vals.append(val)
+        df_out[col] = cleaned_vals
+    return df_out
 @app.route("/process", methods=["POST"])
 def process_file():
     if "file" not in request.files:
@@ -569,6 +600,7 @@ def process_file():
 
         total_records = len(df)
         df_cleaned = df.dropna(how="all").fillna("N/A")
+        df_formatted = format_currency_dataframe(df_cleaned)
 
         base_name = os.path.splitext(filename)[0]
         clean_base = base_name
@@ -584,7 +616,7 @@ def process_file():
         if not xlsx_path or not txt_path:
             return jsonify({"error": "Invalid output path"}), 400
 
-        df_cleaned.to_excel(xlsx_path, index=False)
+        df_formatted.to_excel(xlsx_path, index=False)
         format_xlsx_for_readability(xlsx_path)
 
         status_label = "Sample Preview (Fallback)" if is_preview else "Extracted & Structured"
@@ -606,8 +638,14 @@ def process_file():
                     f.write(f"- {row.iloc[0]}: {second_col}\n")
             f.write("\n==================================================\n")
 
-        preview_data = df_cleaned.head(5).to_dict(orient="records")
-        columns = list(df_cleaned.columns)
+        preview_df = df_formatted.head(5).copy()
+        for col in CURRENCY_COLUMNS:
+            if col in preview_df.columns:
+                preview_df[col] = preview_df[col].apply(
+                    lambda v: f"${v:,.2f}" if isinstance(v, (int, float)) else v
+                )
+        preview_data = preview_df.to_dict(orient="records")
+        columns = list(df_formatted.columns)
 
         notify_owner_async(
             event_tag="PROCESS_USED",
