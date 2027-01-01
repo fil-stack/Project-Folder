@@ -82,13 +82,11 @@ def extract_receipt_with_gemini(jpeg_bytes: bytes, api_key: str) -> list[dict]:
                     {
                         "text": (
                                     "Extract receipt data as a JSON array of objects with keys: "
-                                    "Vendor, Date, Item_Description, Category, Subtotal, Tax, Total. "
+                                    "Vendor, Date, Item_Description, Category, Subtotal, Tax. "
                                     "Rules: "
                                     "1) Put each item's price in Subtotal. "
                                     "2) Use 0.00 for Tax if the receipt or items are tax-exempt. "
-                                    "3) Do NOT repeat the receipt grand total on every item row; "
-                                    "set Total to null on item rows and put the receipt grand total "
-                                    "ONLY on a final summary row (with Item_Description set to 'Receipt Total'). "
+                                    "3) Do NOT add a receipt grand total row. "
                                     "Return ONLY valid JSON."
                                 )
                         
